@@ -34,6 +34,31 @@ describe("splitReplyIntoBubbles", () => {
     assert.deepEqual(parts, ["在呢", "刚改完排版眼睛有点花", "你说"]);
   });
 
+  it("keeps punctuation when regrouping long clauses", () => {
+    const input = "甲乙丙，丁戊己；庚辛壬,癸甲乙;丙丁";
+    const parts = splitReplyIntoBubbles(input, {
+      maxChunkChars: 5, minChunkChars: 1, maxChunks: 10,
+    });
+    assert.ok(parts.length > 1);
+    assert.equal(parts.join(""), input);
+  });
+
+  it("does not cut emoji or combining sequences between messages", () => {
+    const input = "甲👩🏽‍💻e\u0301乙";
+    assert.deepEqual(splitReplyIntoBubbles(input, {
+      maxChunkChars: 1, minChunkChars: 1,
+    }), ["甲", "👩🏽‍💻", "e\u0301", "乙"]);
+  });
+
+  it("keeps making progress with invalid limits", () => {
+    for (const invalid of [0, -1, NaN, Infinity, 0.5]) {
+      const input = "甲".repeat(165);
+      assert.deepEqual(splitReplyIntoBubbles(input, {
+        maxChunkChars: invalid, maxChunks: invalid, minChunkChars: 1,
+      }).map((part) => part.length), [80, 80, 5]);
+    }
+  });
+
   it("caps max chunks", () => {
     const long = Array.from({ length: 10 }, (_, i) => `句子${i}号。`).join("");
     const parts = splitReplyIntoBubbles(long, {

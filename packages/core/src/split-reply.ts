@@ -22,9 +22,9 @@ export function splitReplyIntoBubbles(
   text: string,
   opts: SplitReplyOptions = {},
 ): string[] {
-  const maxChunks = opts.maxChunks ?? 5;
+  const maxChunks = positiveLimit(opts.maxChunks, 5);
   const minChunkChars = opts.minChunkChars ?? 8;
-  const maxChunkChars = opts.maxChunkChars ?? 80;
+  const maxChunkChars = positiveLimit(opts.maxChunkChars, 80);
 
   const normalized = text.replace(/\r\n/g, "\n").trim();
   if (!normalized) return [];
@@ -94,7 +94,8 @@ function splitLongPart(part: string, maxChunkChars: number): string[] {
   if (part.length <= maxChunkChars) return [part];
 
   // try clauses
-  const clauses = part.split(CLAUSE_END).map((s) => s.trim()).filter(Boolean);
+  // Keep comma/semicolon delimiters when regrouping clauses.
+  const clauses = splitByRegex(part, CLAUSE_END);
   if (clauses.length > 1) {
     const rebuilt: string[] = [];
     let buf = "";
@@ -118,11 +119,26 @@ function splitLongPart(part: string, maxChunkChars: number): string[] {
   return hardSlice(part, maxChunkChars);
 }
 
+function positiveLimit(value: number | undefined, fallback: number): number {
+  if (value === undefined || !Number.isFinite(value) || value < 1) return fallback;
+  return Math.floor(value);
+}
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 function hardSlice(text: string, size: number): string[] {
   const out: string[] = [];
-  for (let i = 0; i < text.length; i += size) {
-    out.push(text.slice(i, i + size));
+  let current = "";
+  // The size limit is soft: keep a single emoji (including ZWJ sequences)
+  // or combining sequence intact even when it exceeds the budget.
+  for (const { segment } of graphemes.segment(text)) {
+    if (current && current.length + segment.length > size) {
+      out.push(current);
+      current = "";
+    }
+    current += segment;
   }
+  if (current) out.push(current);
   return out;
 }
 
